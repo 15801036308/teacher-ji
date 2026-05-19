@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>探索长方体和正方体的体积</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="three.min.js"></script>
+    <script src="OrbitControls.js"></script>
+    <script src="gsap.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap');
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #e0f7fa; 
+            touch-action: none; 
+            font-family: 'Nunito', 'Comic Sans MS', 'Microsoft YaHei', sans-serif; 
+        }
+        #canvas-container { width: 100%; height: 75vh; position: relative; }
+        #controls-container { 
+            width: 100%; 
+            height: 25vh; 
+            background: #fffbfa; 
+            border-top-left-radius: 2.5rem; 
+            border-top-right-radius: 2.5rem; 
+            box-shadow: 0 -15px 40px rgba(255, 183, 178, 0.25); 
+            z-index: 10; 
+            position: relative; 
+        }
+        .panel-view {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            padding: 1.5rem 2rem;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: row;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+        .panel-hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(10px);
+        }
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type=range]:focus { outline: none; }
+        input[type=range]::-webkit-slider-runnable-track { 
+            width: 100%; height: 16px; cursor: pointer; border-radius: 20px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);
+        }
+        input[type=range]::-webkit-slider-thumb { 
+            height: 32px; width: 32px; border-radius: 50%; cursor: pointer; -webkit-appearance: none; margin-top: -8px; box-shadow: 0 4px 8px rgba(0,0,0,0.15); border: 4px solid #fff; transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+        .slider-l::-webkit-slider-runnable-track { background: #ffe4e6; }
+        .slider-l::-webkit-slider-thumb { background: #ff9aa2; }
+        .slider-w::-webkit-slider-runnable-track { background: #dcfce7; }
+        .slider-w::-webkit-slider-thumb { background: #b5ead7; }
+        .slider-h::-webkit-slider-runnable-track { background: #e0e7ff; }
+        .slider-h::-webkit-slider-thumb { background: #c7ceea; }
+        .slider-zoom::-webkit-slider-runnable-track { background: #ffe5d9; }
+        .slider-zoom::-webkit-slider-thumb { background: #ffb7b2; }
+        .slider-gap::-webkit-slider-runnable-track { background: #fef08a; }
+        .slider-gap::-webkit-slider-thumb { background: #facc15; }
+        .slider-speed::-webkit-slider-runnable-track { background: #bae6fd; }
+        .slider-speed::-webkit-slider-thumb { background: #38bdf8; }
+        .slider-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0; }
+        .slider-label { font-weight: 800; font-size: 1rem; min-width: 48px; text-align: right; }
+        .slider-value { font-weight: 900; font-size: 1rem; min-width: 40px; text-align: left; }
+        .btn-kid { 
+            padding: 0.6rem 0.8rem; 
+            border-radius: 2rem; 
+            font-weight: 900; 
+            font-size: 1rem; 
+            cursor: pointer; 
+            transition: all 0.1s cubic-bezier(0.4, 0, 0.2, 1); 
+            border: 3px solid #fff; 
+            outline: none; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            gap: 0.3rem;
+            position: relative;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            overflow: hidden;
+            white-space: nowrap;
+        }
+        .btn-kid::before {
+            content: ''; position: absolute; top: 3px; left: 10%; right: 10%; height: 25%; background: rgba(255, 255, 255, 0.6); border-radius: 2rem; pointer-events: none;
+        }
+        .btn-kid:active:not(:disabled) { transform: translateY(6px); }
+        .btn-kid:disabled { opacity: 0.6; cursor: not-allowed; transform: none !important; }
+        .btn-kid-primary { background: #ff9aa2; color: white; box-shadow: 0 6px 0 #ff7b89, 0 10px 15px rgba(255, 123, 137, 0.3); }
+        .btn-kid-primary:active:not(:disabled) { box-shadow: 0 0 0 #ff7b89, 0 0 0 rgba(255, 123, 137, 0); }
+        .btn-kid-secondary { background: #a0e6ff; color: #0c4a6e; box-shadow: 0 6px 0 #7cb8cc, 0 10px 15px rgba(124, 184, 204, 0.3); }
+        .btn-kid-secondary:active:not(:disabled) { box-shadow: 0 0 0 #7cb8cc, 0 0 0 rgba(124, 184, 204, 0); }
+        .btn-kid-accent { background: #ffe5d9; color: #d97706; box-shadow: 0 6px 0 #ffcbb3, 0 10px 15px rgba(255, 203, 179, 0.3); }
+        .btn-kid-accent:active:not(:disabled) { box-shadow: 0 0 0 #ffcbb3, 0 0 0 rgba(255, 203, 179, 0); }
+        .btn-kid-purple { background: #e0e7ff; color: #4f46e5; box-shadow: 0 6px 0 #c7ceea, 0 10px 15px rgba(199, 206, 234, 0.3); }
+        .btn-kid-purple:active:not(:disabled) { box-shadow: 0 0 0 #c7ceea, 0 0 0 rgba(199, 206, 234, 0); }
+        .btn-kid-green { background: #b5ead7; color: #0f766e; box-shadow: 0 6px 0 #85cba8, 0 10px 15px rgba(133, 203, 168, 0.3); }
+        .btn-kid-green:active:not(:disabled) { box-shadow: 0 0 0 #85cba8, 0 0 0 rgba(133, 203, 168, 0); }
+        .label-3d { 
+            position: absolute; left: 0; top: 0; 
+            pointer-events: none; font-weight: 900; font-size: 1.25rem; 
+            background: rgba(255, 255, 255, 0.95); padding: 0.2rem 0.8rem; 
+            border-radius: 1rem; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,0.15); 
+            will-change: transform, opacity; z-index: 5; 
+        }
+        #loader { position: absolute; top:0; left:0; right:0; bottom:0; background: #e0f7fa; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 50; transition: opacity 0.5s; }
+        .loader-text { font-size: 2rem; font-weight: 900; color: #ff9aa2; margin-top: 1rem; text-shadow: 2px 2px 0px #fff; }
+    </style>
+</head>
+<body>
+    <div id="loader" style="opacity: 0; display: none;">
+        <div class="text-6xl animate-bounce">🍬</div>
+        <div class="loader-text">准备糖果方块中...</div>
+    </div>
+
+    <div id="canvas-container">
+        <div id="info-panel" class="absolute top-4 left-4 bg-white/90 backdrop-blur-md border-4 border-pink-200 p-4 rounded-2xl shadow-xl pointer-events-none z-20 flex flex-col gap-2 transition-all duration-300 min-w-[200px] text-left">
+            <div id="main-info">
+                <div class="text-gray-600 font-black text-lg mb-1">
+                    方块数量: <span id="placed-count" class="text-3xl text-orange-500 ml-2">0</span>
+                </div>
+                <div class="text-lg font-black text-gray-600 tracking-wide bg-pink-50 rounded-xl px-2 py-1" id="formula-display">体积 = <span class="text-[#ff9aa2]">长</span> × <span class="text-[#64c9a3]">宽</span> × <span class="text-[#8997d4]">高</span></div>
+            </div>
+            <div id="conv-info" style="display: none;">
+                <div class="text-xl font-black text-gray-700 tracking-wide" id="conv-formula">
+                    <span class="text-pink-500 text-3xl">1</span> 立方厘米
+                </div>
+            </div>
+        </div>
+
+        <div id="labels-container" style="display: none; position: absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; overflow:hidden;">
+            <div id="label-l" class="label-3d text-[#ff9aa2] border-2 border-[#ff9aa2]">长: 5</div>
+            <div id="label-w" class="label-3d text-[#64c9a3] border-2 border-[#64c9a3]">宽: 4</div>
+            <div id="label-h" class="label-3d text-[#8997d4] border-2 border-[#8997d4]">高: 3</div>
+        </div>
+        
+        <div id="conv-labels-container" style="display: none; position: absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; overflow:hidden;">
+            <div id="label-cm3" class="label-3d text-pink-500 border-2 border-pink-400">1cm³</div>
+            <div id="label-dm3" class="label-3d text-blue-500 border-2 border-blue-400">1dm³</div>
+        </div>
+    </div>
+
+    <div id="controls-container">
+        <div id="panel-main" class="panel-view">
+            <div class="flex-[1.3] pr-2 grid grid-cols-2 gap-x-3 gap-y-2 border-r-2 border-pink-100 items-center">
+                <div class="slider-row text-[#ff9aa2]">
+                    <span class="slider-label">长(a)</span>
+                    <input type="range" class="slider-l" id="slider-l" min="0" max="10" value="5">
+                    <span class="slider-value" id="val-l">5</span>
+                </div>
+                <div class="slider-row text-[#facc15]">
+                    <span class="slider-label">层间距</span>
+                    <input type="range" class="slider-gap" id="slider-gap" min="0" max="1.5" step="0.1" value="0">
+                    <span class="slider-value" id="val-gap">0</span>
+                </div>
+                <div class="slider-row text-[#64c9a3]">
+                    <span class="slider-label">宽(b)</span>
+                    <input type="range" class="slider-w" id="slider-w" min="0" max="10" value="4">
+                    <span class="slider-value" id="val-w">4</span>
+                </div>
+                <div class="slider-row text-[#38bdf8]">
+                    <span class="slider-label">速率</span>
+                    <input type="range" class="slider-speed" id="slider-speed" min="0.5" max="3" step="0.5" value="1">
+                    <span class="slider-value" id="val-speed">1x</span>
+                </div>
+                <div class="slider-row text-[#8997d4]">
+                    <span class="slider-label">高(h)</span>
+                    <input type="range" class="slider-h" id="slider-h" min="0" max="10" value="3">
+                    <span class="slider-value" id="val-h">3</span>
+                </div>
+                <div class="slider-row text-[#ffb7b2]">
+                    <span class="slider-label">缩放</span>
+                    <input type="range" class="slider-zoom" id="slider-zoom" min="50" max="150" value="100">
+                    <span class="slider-value" id="val-zoom">100%</span>
+                </div>
+            </div>
+
+            <div class="flex-1 pl-4 flex flex-col justify-center items-center h-full">
+                <div class="grid grid-cols-2 gap-3 w-full max-w-[300px]">
+                    <button class="btn-kid btn-kid-secondary w-full" onclick="resetScene()">🔄 重置</button>
+                    <button id="btn-data" class="btn-kid btn-kid-accent w-full" onclick="toggleData()">👁️ 数据</button>
+                    <button id="btn-autofill" class="btn-kid btn-kid-primary w-full" onclick="startAutoFill()">✨ 自动填满</button>
+                    <button class="btn-kid btn-kid-purple w-full" onclick="enterConversionMode()">📏 单位进率</button>
+                    <button class="btn-kid btn-kid-green col-span-2 w-full mt-1" onclick="openManual()">📖 课件使用手册</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="panel-conversion" class="panel-view panel-hidden">
+            <div class="flex-[1.3] pr-2 grid grid-cols-2 gap-x-4 gap-y-3 border-r-2 border-pink-100 items-center">
+                <div class="slider-row text-[#ff9aa2] col-span-2">
+                    <span class="slider-label" style="min-width: 90px; text-align: left;">1立方分米</span>
+                    <input type="checkbox" id="toggle-dm3" class="w-7 h-7 ml-2 accent-pink-400 cursor-pointer" onchange="updateConv()">
+                </div>
+                <div class="slider-row text-[#facc15]">
+                    <span class="slider-label">层间距</span>
+                    <input type="range" class="slider-gap" id="slider-dm3-gap" min="0" max="1.5" step="0.1" value="0" disabled onchange="updateConv()">
+                </div>
+                <div class="slider-row text-[#38bdf8]">
+                    <span class="slider-label" style="min-width: 80px;">隐藏上9层</span>
+                    <input type="checkbox" id="toggle-hide9" class="w-6 h-6 ml-2 accent-blue-400 cursor-pointer" disabled onchange="updateConv()">
+                </div>
+                <div class="slider-row text-[#64c9a3] col-span-2">
+                    <span class="slider-label">行间距</span>
+                    <input type="range" class="slider-w" id="slider-row-gap" min="0" max="1.5" step="0.1" value="0" disabled onchange="updateConv()">
+                </div>
+            </div>
+
+            <div class="flex-1 pl-4 flex flex-col justify-center items-center">
+                <button class="btn-kid btn-kid-secondary w-full max-w-[200px] text-lg py-3 mb-3" onclick="exitConversionMode()">
+                    ↩️ 返回主界面
+                </button>
+                <button class="btn-kid btn-kid-green w-full max-w-[200px]" onclick="openManual()">📖 手册</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="manual-modal" class="fixed inset-0 bg-black/40 z-[100] flex items-center justify-center hidden opacity-0 transition-opacity duration-300">
+        <div id="manual-content" class="bg-white rounded-[2rem] p-6 max-w-md w-[90%] border-8 border-pink-200 shadow-2xl transform scale-95 transition-transform duration-300 relative">
+            <h2 class="text-2xl font-black text-pink-500 mb-5 text-center">📖 课件使用小秘籍</h2>
+            <ul class="space-y-4 text-gray-700 font-bold text-[1.1rem]">
+                <li class="flex items-start bg-blue-50 p-3 rounded-xl"><span class="mr-3 text-2xl">🖱️</span> <span><strong>拖动画面：</strong>在展示区按住空白处拖动，可以360度旋转观察图形。</span></li>
+                <li class="flex items-start bg-green-50 p-3 rounded-xl"><span class="mr-3 text-2xl">👆</span> <span><strong>动手搭建：</strong>调整参数后，点击边缘半透明的引导方块，自己动手搭立体图形。</span></li>
+                <li class="flex items-start bg-pink-50 p-3 rounded-xl"><span class="mr-3 text-2xl">✨</span> <span><strong>自动填满：</strong>点击按钮，观察小方块是怎样一层层、一行行排满的，帮助理解公式。</span></li>
+                <li class="flex items-start bg-purple-50 p-3 rounded-xl"><span class="mr-3 text-2xl">📏</span> <span><strong>单位进率：</strong>进入专属模式，拉开间距，直观对比1立方厘米和1立方分米的震撼差距！</span></li>
+            </ul>
+            <button class="mt-6 w-full btn-kid btn-kid-primary text-xl py-3" onclick="closeManual()">我知道啦！</button>
+        </div>
+    </div>
+
+    <script>
+        let scene, camera, renderer, controls;
+        const cubeGeo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+
+        const layerColors = [0xff9aa2,0xb5ead7,0xc7ceea,0xffdac1,0xe2f0cb,0x81d4fa,0xf48fb1,0xce93d8,0x80cbc4,0xffcc80];
+
+        let L=5,W=4,H=3,layerGap=0,animSpeedMultiplier=1;
+        let cubesState=new Map(),isAnimating=false,isFullyFilled=false;
+        let ghostCubes=[],hoveredGhost=null,showData=false,mainGroup,wireframeBox;
+        const ghostMat=new THREE.MeshBasicMaterial({opacity:0,transparent:true});
+        const ghostHoverMat=new THREE.MeshBasicMaterial({color:0xffffff,opacity:0.4,transparent:true});
+
+        let isConversionMode=false,convGroup,convCubes=[],singleCm3Mesh,top9Box,lastShowDm3=null;
+
+        init();
+        animate();
+
+        function init(){
+            const container=document.getElementById('canvas-container');
+            scene=new THREE.Scene();
+            camera=new THREE.PerspectiveCamera(45,container.clientWidth/container.clientHeight,0.1,1000);
+            camera.position.set(9.6,8,12.8);
+            renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+            renderer.setSize(container.clientWidth,container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+            container.appendChild(renderer.domElement);
+
+            const ambientLight=new THREE.AmbientLight(0xffffff,0.7);
+            scene.add(ambientLight);
+            const dirLight=new THREE.DirectionalLight(0xffffff,0.5);
+            dirLight.position.set(10,20,15);
+            scene.add(dirLight);
+
+            controls=new THREE.OrbitControls(camera,renderer.domElement);
+            controls.enableDamping=true;
+            controls.dampingFactor=0.05;
+            controls.maxPolarAngle=Math.PI/2-0.05;
+            controls.minDistance=3;
+            controls.maxDistance=80;
+
+            mainGroup=new THREE.Group();
+            scene.add(mainGroup);
+            initConversionScene();
+
+            window.addEventListener('resize',onWindowResize);
+            container.addEventListener('pointerdown',onPointerDown);
+            container.addEventListener('pointermove',onPointerMove);
+
+            ['l','w','h'].forEach(dim=>{
+                document.getElementById(`slider-${dim}`).addEventListener('input',e=>{
+                    if(isAnimating){e.target.value=dim==='l'?L:dim==='w'?W:H;return;}
+                    document.getElementById(`val-${dim}`).innerText=e.target.value;
+                    if(dim==='l')L=parseInt(e.target.value);
+                    if(dim==='w')W=parseInt(e.target.value);
+                    if(dim==='h')H=parseInt(e.target.value);
+                    onDimensionChange();
+                });
+            });
+
+            document.getElementById('slider-zoom').addEventListener('input',e=>{
+                document.getElementById('val-zoom').innerText=e.target.value+'%';
+                camera.zoom=parseInt(e.target.value)/100;
+                camera.updateProjectionMatrix();
+            });
+
+            document.getElementById('slider-gap').addEventListener('input',e=>{
+                document.getElementById('val-gap').innerText=e.target.value;
+                layerGap=parseFloat(e.target.value);
+                if(wireframeBox){
+                    const totalHeight=H>0?H+(H-1)*layerGap:0;
+                    wireframeBox.scale.y=H>0?totalHeight/H:1;
+                }
+                cubesState.forEach((mesh,key)=>{
+                    const [x,y,z]=key.split(',').map(Number);
+                    const pos=getWorldPosition(x,y,z);
+                    gsap.to(mesh.position,{x:pos.x,y:pos.y,z:pos.z,duration:0.3,overwrite:"auto"});
+                });
+                ghostCubes.forEach(mesh=>{
+                    const {x,y,z}=mesh.userData;
+                    mesh.position.copy(getWorldPosition(x,y,z));
+                });
+            });
+
+            document.getElementById('slider-speed').addEventListener('input',e=>{
+                document.getElementById('val-speed').innerText=e.target.value+'x';
+                animSpeedMultiplier=parseFloat(e.target.value);
+            });
+
+            setTimeout(()=>{
+                document.getElementById('loader').style.display='none';
+                camera.position.set(9.6,8,12.8);
+                controls.target.set(0,0,0);
+                controls.update();
+                resetScene();
+            },100);
+
+            
+        }
+
+        function openManual(){
+            const modal=document.getElementById('manual-modal');
+            const content=document.getElementById('manual-content');
+            modal.classList.remove('hidden');
+            setTimeout(()=>{
+                modal.classList.remove('opacity-0');
+                content.classList.remove('scale-95');
+            },10);
+        }
+
+        function closeManual(){
+            const modal=document.getElementById('manual-modal');
+            const content=document.getElementById('manual-content');
+            modal.classList.add('opacity-0');
+            content.classList.add('scale-95');
+            setTimeout(()=>modal.classList.add('hidden'),300);
+        }
+
+        function initConversionScene(){
+            convGroup=new THREE.Group();
+            scene.add(convGroup);
+            convGroup.visible=false;
+            const singleMat=new THREE.MeshPhongMaterial({color:layerColors[0],shininess:30});
+            singleCm3Mesh=new THREE.Mesh(cubeGeo,singleMat);
+            convGroup.add(singleCm3Mesh);
+            for(let y=0;y<10;y++){
+                for(let z=0;z<10;z++){
+                    for(let x=0;x<10;x++){
+                        const mat=new THREE.MeshPhongMaterial({color:layerColors[y%10],shininess:30});
+                        const mesh=new THREE.Mesh(cubeGeo,mat);
+                        mesh.userData={x,y,z};
+                        mesh.visible=false;
+                        convGroup.add(mesh);
+                        convCubes.push(mesh);
+                    }
+                }
+            }
+            top9Box=new THREE.Group();
+            const tGeo=new THREE.BoxGeometry(10,1,10);
+            const tEdges=new THREE.EdgesGeometry(tGeo);
+            const tMat=new THREE.LineDashedMaterial({color:0x888888,dashSize:0.2,gapSize:0.2});
+            for(let i=0;i<9;i++){
+                const line=new THREE.LineSegments(tEdges,tMat);
+                line.computeLineDistances();
+                line.position.y=-3+i;
+                top9Box.add(line);
+            }
+            top9Box.visible=false;
+            convGroup.add(top9Box);
+        }
+
+        function enterConversionMode(){
+            isConversionMode=true;
+            document.getElementById('panel-main').classList.add('panel-hidden');
+            document.getElementById('panel-conversion').classList.remove('panel-hidden');
+            document.getElementById('main-info').style.display='none';
+            document.getElementById('conv-info').style.display='block';
+            document.getElementById('labels-container').style.display='none';
+            document.getElementById('conv-labels-container').style.display='block';
+            mainGroup.visible=false;
+            convGroup.visible=true;
+            lastShowDm3=null;
+            updateConv();
+        }
+
+        function exitConversionMode(){
+            isConversionMode=false;
+            document.getElementById('panel-conversion').classList.add('panel-hidden');
+            document.getElementById('panel-main').classList.remove('panel-hidden');
+            document.getElementById('conv-info').style.display='none';
+            document.getElementById('main-info').style.display='block';
+            document.getElementById('conv-labels-container').style.display='none';
+            if(showData)document.getElementById('labels-container').style.display='block';
+            convGroup.visible=false;
+            mainGroup.visible=true;
+            gsap.to(camera.position,{x:9.6,y:8,z:12.8,duration:1.2,ease:"power2.out"});
+            gsap.to(controls.target,{x:0,y:0,z:0,duration:1.2});
+        }
+
+        function updateConv(){
+            const showDm3=document.getElementById('toggle-dm3').checked;
+            const hide9=document.getElementById('toggle-hide9').checked;
+            let gapY=parseFloat(document.getElementById('slider-dm3-gap').value);
+            let gapZ=parseFloat(document.getElementById('slider-row-gap').value);
+            document.getElementById('toggle-hide9').disabled=!showDm3;
+            document.getElementById('slider-dm3-gap').disabled=!showDm3||hide9;
+            document.getElementById('slider-row-gap').disabled=!showDm3||!hide9;
+            if(hide9)gapY=0;
+            if(!hide9)gapZ=0;
+            if(showDm3!==lastShowDm3){
+                if(!showDm3){
+                    gsap.to(camera.position,{x:0,y:2,z:12,duration:1.2,ease:"power2.out"});
+                    gsap.to(controls.target,{x:0,y:0,z:0,duration:1.2});
+                }else{
+                    gsap.to(camera.position,{x:0,y:12,z:35,duration:1.2,ease:"power2.out"});
+                    gsap.to(controls.target,{x:0,y:0,z:0,duration:1.2});
+                }
+                lastShowDm3=showDm3;
+            }
+            const formulaEl=document.getElementById('conv-formula');
+            const baseOffset=12*0.8;
+            const offsetX_dm3=hide9?(baseOffset*0.6):baseOffset;
+            const pos_cm3_center={x:0,y:0,z:0};
+            const pos_cm3_side={x:-offsetX_dm3,y:-4.5,z:0};
+            if(!showDm3){
+                formulaEl.innerHTML=`<span class="text-pink-500 text-3xl">1</span> 立方厘米`;
+                gsap.to(singleCm3Mesh.position,{x:pos_cm3_center.x,y:pos_cm3_center.y,z:pos_cm3_center.z,duration:0.8});
+            }else if(!hide9){
+                formulaEl.innerHTML=`1 立方分米 = <span class="text-pink-500 text-3xl">1000</span> 立方厘米`;
+                gsap.to(singleCm3Mesh.position,{x:pos_cm3_side.x,y:pos_cm3_side.y,z:pos_cm3_side.z,duration:0.8});
+            }else{
+                formulaEl.innerHTML=`底层 = <span class="text-pink-500 text-3xl">100</span> 立方厘米 <br/><span class="text-sm text-gray-500">(10行 × 10个)</span>`;
+                gsap.to(singleCm3Mesh.position,{x:pos_cm3_side.x,y:pos_cm3_side.y,z:pos_cm3_side.z,duration:0.8});
+            }
+            top9Box.position.set(offsetX_dm3,0.5,0);
+            top9Box.visible=showDm3&&hide9;
+            const totalD=10+9*gapZ;
+            convCubes.forEach(c=>{
+                const {x,y,z}=c.userData;
+                if(!showDm3){
+                    gsap.to(c.scale,{x:0.01,y:0.01,z:0.01,duration:0.3,onComplete:()=>c.visible=false});
+                }else{
+                    const isVisible=hide9?(y===0):true;
+                    if(isVisible){
+                        c.visible=true;
+                        const px=x-4.5+offsetX_dm3;
+                        const py=y*(1+gapY)-4.5;
+                        const pz=z*(1+gapZ)-totalD/2+0.5;
+                        gsap.to(c.position,{x:px,y:py,z:pz,duration:0.6});
+                        gsap.to(c.scale,{x:1,y:1,z:1,duration:0.6});
+                    }else{
+                        gsap.to(c.scale,{x:0.01,y:0.01,z:0.01,duration:0.3,onComplete:()=>c.visible=false});
+                    }
+                }
+            });
+        }
+
+        function optimalSetPos(vec,id,show,halfW,halfH){
+            const el=document.getElementById(id);
+            if(!show||vec.z>1){if(el.style.opacity!=='0')el.style.opacity='0';return;}
+            const x=(vec.x*halfW)+halfW;
+            const y=-(vec.y*halfH)+halfH;
+            el.style.transform=`translate(-50%,-50%) translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
+            el.style.opacity='1';
+        }
+
+        function updateConvLabelsPosition(){
+            if(!isConversionMode)return;
+            const container=document.getElementById('canvas-container');
+            const halfW=container.clientWidth/2;
+            const halfH=container.clientHeight/2;
+            const posCm3=singleCm3Mesh.position.clone();
+            posCm3.y+=3.5;
+            posCm3.project(camera);
+            optimalSetPos(posCm3,'label-cm3',true,halfW,halfH);
+            const showDm3=document.getElementById('toggle-dm3').checked;
+            if(showDm3){
+                const hide9=document.getElementById('toggle-hide9').checked;
+                let gapY=parseFloat(document.getElementById('slider-dm3-gap').value);
+                if(hide9)gapY=0;
+                const baseOffset=12*0.8;
+                const offsetX_dm3=hide9?(baseOffset*0.6):baseOffset;
+                const topY=hide9?-4.5:(9*(1+gapY)-4.5);
+                const posDm3=new THREE.Vector3(offsetX_dm3,topY+3.5,0);
+                posDm3.project(camera);
+                optimalSetPos(posDm3,'label-dm3',true,halfW,halfH);
+            }else{
+                optimalSetPos(new THREE.Vector3(),'label-dm3',false,halfW,halfH);
+            }
+        }
+
+        function getWorldPosition(x,y,z){
+            const totalHeight=H>0?H+(H-1)*layerGap:0;
+            const offsetX=-L/2+0.5;
+            const offsetY=-totalHeight/2+0.5;
+            const offsetZ=W/2-0.5;
+            return new THREE.Vector3(x+offsetX,y*(1+layerGap)+offsetY,-z+offsetZ);
+        }
+
+        function onDimensionChange(){
+            if(wireframeBox){mainGroup.remove(wireframeBox);wireframeBox.geometry.dispose();wireframeBox.material.dispose();}
+            const boxGeo=new THREE.BoxGeometry(Math.max(0.001,L),Math.max(0.001,H),Math.max(0.001,W));
+            const edgesGeo=new THREE.EdgesGeometry(boxGeo);
+            const lineMat=new THREE.LineBasicMaterial({color:0x000000});
+            wireframeBox=new THREE.LineSegments(edgesGeo,lineMat);
+            const totalHeight=H>0?H+(H-1)*layerGap:0;
+            wireframeBox.scale.y=H>0?totalHeight/H:1;
+            wireframeBox.position.set(0,0,0);
+            mainGroup.add(wireframeBox);
+            const toRemove=[];
+            cubesState.forEach((mesh,key)=>{
+                const [x,y,z]=key.split(',').map(Number);
+                if(x>=L||y>=H||z>=W){toRemove.push(key);mainGroup.remove(mesh);}
+                else{mesh.position.copy(getWorldPosition(x,y,z));}
+            });
+            toRemove.forEach(k=>cubesState.delete(k));
+            if(isFullyFilled&&L>0&&W>0&&H>0){
+                for(let y=0;y<H;y++)for(let z=0;z<W;z++)for(let x=0;x<L;x++){
+                    const key=`${x},${y},${z}`;
+                    if(!cubesState.has(key))placeSolidCube(x,y,z,0,true);
+                }
+            }else{
+                ghostCubes.forEach(m=>mainGroup.remove(m));ghostCubes=[];hoveredGhost=null;
+                buildInteractiveShell();
+            }
+            document.getElementById('placed-count').innerText=cubesState.size;
+            if(isFullyFilled&&L>0&&W>0&&H>0){
+                document.getElementById('formula-display').innerHTML=`体积 = <span class="text-[#ff9aa2]">${L}</span> × <span class="text-[#64c9a3]">${W}</span> × <span class="text-[#8997d4]">${H}</span> = <span class="text-2xl font-black text-pink-500">${L*W*H}</span>`;
+            }else{
+                document.getElementById('formula-display').innerHTML=`体积 = <span class="text-[#ff9aa2]">${L}</span> × <span class="text-[#64c9a3]">${W}</span> × <span class="text-[#8997d4]">${H}</span>`;
+            }
+        }
+
+        function resetScene(){
+            if(isAnimating)return;
+            isFullyFilled=false;
+            while(mainGroup.children.length>0){mainGroup.remove(mainGroup.children[0]);}
+            cubesState.clear();ghostCubes=[];hoveredGhost=null;
+            const boxGeo=new THREE.BoxGeometry(Math.max(0.001,L),Math.max(0.001,H),Math.max(0.001,W));
+            const edgesGeo=new THREE.EdgesGeometry(boxGeo);
+            const lineMat=new THREE.LineBasicMaterial({color:0x000000});
+            wireframeBox=new THREE.LineSegments(edgesGeo,lineMat);
+            const totalHeight=H>0?H+(H-1)*layerGap:0;
+            wireframeBox.scale.y=H>0?totalHeight/H:1;
+            wireframeBox.position.set(0,0,0);
+            mainGroup.add(wireframeBox);
+            buildInteractiveShell();
+            document.getElementById('placed-count').innerText="0";
+            document.getElementById('formula-display').innerHTML=`体积 = <span class="text-[#ff9aa2]">长</span> × <span class="text-[#64c9a3]">宽</span> × <span class="text-[#8997d4]">高</span>`;
+            document.getElementById('btn-autofill').disabled=false;
+            controls.target.set(0,0,0);
+            mainGroup.scale.set(0.01,0.01,0.01);
+            gsap.to(mainGroup.scale,{x:1,y:1,z:1,duration:0.8,ease:"back.out(1.2)"});
+        }
+
+        function toggleData(){
+            showData=!showData;
+            const c=document.getElementById('labels-container');
+            const btn=document.getElementById('btn-data');
+            if(showData){c.style.display='block';btn.innerHTML='🙈 隐藏';}
+            else{c.style.display='none';btn.innerHTML='👁️ 数据';}
+        }
+
+        function updateLabelsPosition(){
+            if(!showData||isConversionMode)return;
+            const container=document.getElementById('canvas-container');
+            const halfW=container.clientWidth/2;
+            const halfH=container.clientHeight/2;
+            document.getElementById('label-l').innerText=`长: ${L}`;
+            document.getElementById('label-w').innerText=`宽: ${W}`;
+            document.getElementById('label-h').innerText=`高: ${H}`;
+            const totalHeight=H>0?H+(H-1)*layerGap:0;
+            const posL=new THREE.Vector3(0,-totalHeight/2-0.5,W/2+0.5);
+            const posW=new THREE.Vector3(L/2+0.5,-totalHeight/2-0.5,0);
+            const posH=new THREE.Vector3(-L/2-0.5,0,W/2+0.5);
+            posL.project(camera);posW.project(camera);posH.project(camera);
+            optimalSetPos(posL,'label-l',true,halfW,halfH);
+            optimalSetPos(posW,'label-w',true,halfW,halfH);
+            optimalSetPos(posH,'label-h',true,halfW,halfH);
+        }
+
+        function buildInteractiveShell(){
+            ghostCubes.forEach(m=>mainGroup.remove(m));ghostCubes=[];hoveredGhost=null;
+            if(L===0||W===0||H===0)return;
+            for(let y=0;y<H;y++){
+                for(let z=0;z<W;z++){
+                    for(let x=0;x<L;x++){
+                        const key=`${x},${y},${z}`;
+                        if(!cubesState.has(key)&&(x===0||x===L-1||y===0||y===H-1||z===0||z===W-1)){
+                            const m=new THREE.Mesh(cubeGeo,ghostMat);
+                            m.userData={x,y,z};
+                            m.position.copy(getWorldPosition(x,y,z));
+                            mainGroup.add(m);ghostCubes.push(m);
+                        }
+                    }
+                }
+            }
+        }
+
+        function onPointerMove(e){
+            const rect=renderer.domElement.getBoundingClientRect();
+            pointer.x=((e.clientX-rect.left)/rect.width)*2-1;
+            pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
+            raycaster.setFromCamera(pointer,camera);
+            if(!isConversionMode&&!isAnimating){
+                const intersects=raycaster.intersectObjects(ghostCubes);
+                if(intersects.length>0){
+                    const h=intersects[0].object;
+                    if(hoveredGhost!==h){
+                        if(hoveredGhost)hoveredGhost.material=ghostMat;
+                        hoveredGhost=h;
+                        h.material=ghostHoverMat;
+                        document.body.style.cursor='pointer';
+                    }
+                }else{
+                    if(hoveredGhost){hoveredGhost.material=ghostMat;hoveredGhost=null;document.body.style.cursor='default';}
+                }
+            }
+        }
+
+        function onPointerDown(e){
+            if(isConversionMode||isAnimating)return;
+            raycaster.setFromCamera(pointer,camera);
+            const intersects=raycaster.intersectObjects(ghostCubes);
+            if(intersects.length>0){
+                const h=intersects[0].object;
+                const {x,y,z}=h.userData;
+                placeSolidCube(x,y,z,0.3);
+            }
+        }
+
+        function placeSolidCube(x,y,z,delay=0,instant=false){
+            const key=`${x},${y},${z}`;
+            if(cubesState.has(key))return;
+            const mat=new THREE.MeshPhongMaterial({color:layerColors[y%layerColors.length],shininess:30});
+            const m=new THREE.Mesh(cubeGeo,mat);
+            m.position.copy(getWorldPosition(x,y,z));
+            mainGroup.add(m);
+            cubesState.set(key,m);
+            if(instant){m.scale.set(1,1,1);}
+            else{m.scale.set(0.01,0.01,0.01);gsap.to(m.scale,{x:1,y:1,z:1,duration:0.3/animSpeedMultiplier,delay:delay});}
+            document.getElementById('placed-count').innerText=cubesState.size;
+            if(cubesState.size===L*W*H){
+                isFullyFilled=true;
+                document.getElementById('formula-display').innerHTML=`体积 = <span class="text-[#ff9aa2]">${L}</span> × <span class="text-[#64c9a3]">${W}</span> × <span class="text-[#8997d4]">${H}</span> = <span class="text-2xl font-black text-pink-500">${L*W*H}</span>`;
+            }
+        }
+
+        function startAutoFill(){
+            if(isAnimating||L===0||W===0||H===0)return;
+            isAnimating=true;
+            document.getElementById('btn-autofill').disabled=true;
+            let delay=0;
+            for(let y=0;y<H;y++){
+                for(let z=0;z<W;z++){
+                    for(let x=0;x<L;x++){
+                        placeSolidCube(x,y,z,delay);
+                        delay+=0.02/animSpeedMultiplier;
+                    }
+                }
+            }
+            gsap.delayedCall(delay+0.1,()=>{isAnimating=false;document.getElementById('btn-autofill').disabled=false;});
+        }
+
+        function onWindowResize(){
+            const container=document.getElementById('canvas-container');
+            camera.aspect=container.clientWidth/container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth,container.clientHeight);
+        }
+
+        function animate(){
+            requestAnimationFrame(animate);
+            controls.update();
+            updateLabelsPosition();
+            updateConvLabelsPosition();
+            renderer.render(scene,camera);
+        }
+    </script>
+</body>
+</html>
